@@ -461,7 +461,7 @@ function doPost(e) {
   var inicio = Date.now();
   try {
     var body = JSON.parse(e.postData.contents);
-    checarChave(body.chave);
+    var semChave = !body.chave && !body.criarAdmin && (!!body.token || (body.login === true && !!body.user && !!body.pin)); if (!semChave) checarChave(body.chave); else if (ninguemCadastrado()) throw new Error('Sistema ainda não configurado. Use o link de acesso enviado pela administradora.'); // sem a chave, só entrar com e-mail + PIN (com bloqueio por PIN errado) ou sessão aberta; o resto, inclusive o primeiro acesso, exige a chave
     if (!planilha().getSheetByName('Usuarios') || !planilha().getSheetByName('Animais')) setup(); // primeira execução cria as abas
     var u;
     try { u = autenticar(body); }

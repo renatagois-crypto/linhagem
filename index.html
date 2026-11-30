@@ -126,7 +126,7 @@ const LS = {
 function cookieGuardar(k, v) { try { document.cookie = 'linhagem_' + k + '=' + encodeURIComponent(JSON.stringify(v)) + ';path=/;max-age=31536000;SameSite=Lax' + (location.protocol === 'https:' ? ';Secure' : ''); } catch (e) {} }
 function cookieLer(k) { try { const m = document.cookie.match(new RegExp('(?:^|; )linhagem_' + k + '=([^;]*)')); return m ? JSON.parse(decodeURIComponent(m[1])) : undefined; } catch (e) { return undefined; } }
 // Base, fila e recusados podem ficar grandes: vão para o IndexedDB (centenas de MB), com cópia na memória
-const VERSAO = '1.4.7 · 28/11/2026'; // mude a cada publicação (aparece no rodapé de Mais e na tela de entrada)
+const VERSAO = '1.5.0 · 30/11/2026'; // mude a cada publicação (aparece no rodapé de Mais e na tela de entrada)
 const GRANDES = ['base', 'fila', 'recusados'];
 const IDB = {
   db: null,
@@ -152,9 +152,16 @@ async function carregarArmazenamento() {
   } catch (e) { IDB.db = null; } // sem IndexedDB: segue no localStorage
 }
 function guardarGrande(k, v) { if (IDB.db) return IDB.gravar(k, v); LS.set(k, v); return Promise.resolve(true); }
+// Servidor oficial: no site publicado, o app já abre ligado a ele (entra com e-mail e PIN, sem o link do convite).
+// Em testes locais (localhost) não é usado, para nunca mexer na base real.
+const SERVIDOR_PADRAO = /github\.io$/.test(location.hostname) ? 'https://script.google.com/macros/s/AKfycbzK6pl-KssYdNTjv1rka6l5NHCKL-oWftkS9HeXMIBypTjvJDRf9e4OymHCmpgz0tivGQ/exec' : '';
 let cfg = LS.get('cfg', { url: '', chave: '', nome: 'Linhagem' });
 if (!cfg.url) { const c = cookieLer('cfg'); if (c && c.url) { cfg = c; LS.set('cfg', cfg); if (LS.get('ultimoNome', '') === '' && cookieLer('ultimoNome')) LS.set('ultimoNome', cookieLer('ultimoNome')); } }
 else if (!cookieLer('cfg')) cookieGuardar('cfg', cfg);
+if (!cfg.url && !cfg.demo && SERVIDOR_PADRAO) { cfg.url = SERVIDOR_PADRAO; cfg.chave = cfg.chave || ''; LS.set('cfg', cfg); }
+// liga ao servidor oficial sem chave (sai do modo demonstração, apagando os dados de exemplo)
+async function entrarNoSistema() { cfg.demo = false; LS.set('cfg', cfg); return ligarServidor(SERVIDOR_PADRAO, ''); }
+function soConhecer() { cfg = { url: '', chave: '', nome: cfg.nome || 'Linhagem', demo: true }; LS.set('cfg', cfg); user = null; LS.set('user', null); render(); }
 let user = LS.get('user', null);
 let base = null;       // última cópia recebida do servidor
 let fila = [];         // lançamentos ainda não enviados
@@ -418,20 +425,28 @@ function telaLogin() {
   if (cfg.url && navigator.onLine && !window.__checouPrimeiro) { window.__checouPrimeiro = true; fetch(cfg.url + '?chave=' + encodeURIComponent(cfg.chave)).then(x => x.json()).then(r => { if (r.ok && r.primeiroAcesso && !user) telaPrimeiro(); }).catch(() => {}); }
   const nomes = base && base.usuarios ? base.usuarios : [];
   $('main').innerHTML = `<div class="splash"><img src="logo.svg" alt=""><h1>${esc(cfg.nome || 'Linhagem')}</h1><p>Gestão de Plantel, Manejo e Germoplasma</p></div>
+    ${cfg.url ? '' : `<div class="card" style="margin-top:20px;border:2px solid var(--acc)" id="naoLigado">
+    <h2 style="margin-top:0">Você está no modo demonstração</h2>
+    ${SERVIDOR_PADRAO ? `<p>Os dados aqui são de exemplo. Para entrar com seu e-mail e PIN e ver o plantel de verdade:</p>
+    <button class="btn acc w" onclick="entrarNoSistema()">Entrar no sistema</button>
+    <details style="margin-top:12px"><summary>Tenho um link de acesso</summary>${formServidor()}</details>` : `<p>Para entrar com seu e-mail e PIN, abra o <b>link do e-mail de convite</b> neste celular, ou cole o link aqui:</p>${formServidor()}`}
+  </div>`}
     <div class="card" style="margin-top:20px">
-    <h2>Entrar</h2>
-    <p class="mut">Informe seu e-mail (ou nome) e PIN. Cada lançamento fica registrado com o nome de quem fez.</p>
+    <h2>${cfg.url ? 'Entrar' : 'Só conhecer o app (modo demonstração)'}</h2>
+    <p class="mut">${cfg.url ? 'Informe seu e-mail (ou nome) e PIN. Cada lançamento fica registrado com o nome de quem fez.' : 'Para ver o app com dados de exemplo, digite qualquer nome e toque em Entrar. Nada é enviado para a planilha.'}</p>
     <label>E-mail ou nome</label>${nomes.length && false ? `<select id="lgNome">${nomes.map(u => `<option>${esc(u.nome)}</option>`).join('')}</select>` : `<input id="lgNome" type="text" autocomplete="username" autocapitalize="off" placeholder="seu e-mail ou nome" value="${esc(LS.get('ultimoNome', ''))}">${LS.get('ultimoNome', '') ? `<a class="lk" onclick="LS.set('ultimoNome','');telaLogin()">Não é você?</a>` : ''}`}
     <label>PIN</label><input id="lgPin" type="password" inputmode="numeric" placeholder="PIN">
     <div style="height:14px"></div>
     <button class="btn w" onclick="entrar()">Entrar</button>
     ${cfg.url ? `<p class="mut" style="margin:10px 0 0;font-size:14px">Primeira vez? Use o e-mail e o PIN provisório que o administrador passou.</p>` : ''}
-    <details style="margin-top:14px"><summary>Configurar servidor</summary>${formServidor()}</details>
-  </div><p class="mut" style="text-align:center;font-size:13px;margin-top:14px">Linhagem · versão ${VERSAO}</p>`;
+    ${cfg.url ? `<details style="margin-top:14px"><summary>Configurar servidor</summary>${formServidor()}</details>` : ''}
+  </div>${cfg.url ? `<p style="text-align:center;margin:14px 0 0"><a class="lk" onclick="soConhecer()">Só quero conhecer o app (dados de exemplo)</a></p>` : ''}<p class="mut" style="text-align:center;font-size:13px;margin-top:14px">Linhagem · versão ${VERSAO}</p>`;
 }
 async function entrar() {
   const nome = $('lgNome').value.trim(), pin = $('lgPin').value.trim(); let perfil = '', inicial = false, token = '', nomeSrv = '', trocar = false;
   if (!nome) return toast('Informe seu nome.', 'err');
+  if (!cfg.url && nome.includes('@') && SERVIDOR_PADRAO) { await entrarNoSistema(); if (!cfg.url) return; }
+  if (!cfg.url && nome.includes('@')) { const c = $('naoLigado'); if (c) c.scrollIntoView({ behavior: 'smooth' }); return toast('Este celular ainda não está ligado ao sistema. Abra o link do e-mail de convite (ou cole o link no quadro acima) e entre de novo.', 'err'); }
   if (cfg.url && !navigator.onLine) return toast('Para entrar é preciso internet (só na primeira vez em cada aparelho).', 'err');
   if (cfg.url) {
     try { const r = await chamar({ chave: cfg.chave, user: nome, pin, login: true }); if (!r.ok) { if (r.primeiroAcesso) return telaPrimeiro(nome); return toast(r.erro, 'err'); } perfil = r.perfil; token = r.token; nomeSrv = r.nome; trocar = r.trocarPin; LS.set('ultimoNome', nome); if (trocar) window.__pinProv = pin; }
@@ -480,9 +495,9 @@ function lerLinkAcesso(txt) {
 async function ligarServidor(url, chave) {
   const eraDemo = !cfg.url;
   try {
-    const r = await fetch(url + '?chave=' + encodeURIComponent(chave)).then(x => x.json());
+    const r = chave ? await fetch(url + '?chave=' + encodeURIComponent(chave)).then(x => x.json()) : { ok: true };
     if (!r.ok) throw new Error(r.erro);
-    cfg.url = url; cfg.chave = chave; LS.set('cfg', cfg);
+    cfg.url = url; cfg.chave = chave; cfg.demo = false; LS.set('cfg', cfg);
     if (eraDemo) { fila = []; recusados = []; base = null; await salvarLocal(); recalcular(); user = null; LS.set('user', null); }
     toast('Aparelho ligado ao servidor. Entre com seu e-mail e PIN.', 'ok');
     if (r.primeiroAcesso) return telaPrimeiro();
@@ -853,7 +868,7 @@ function acaoLote(id) {
 function telaMais() {
 
   const it = [['painel', 'Painéis', 'Animais por sexo, safra e classe; ocupação dos viveiros'], ['viveiros', 'Viveiros', 'Cadastrar e editar viveiros e tanques'], ['canecas', 'Botijões e canecas', 'Estrutura do banco de sêmen'], ...(user.perfil === 'Administrador' || !cfg.url ? [['importar', 'Importar dados', 'Plantel, viveiros, canecas, biometrias, sêmen e manejos (.xlsx ou .csv)']] : []), ['sugestoes', 'Melhorias e correções', 'Envie sugestões e erros encontrados no sistema'], ['cruzamento', 'Simular cruzamento', 'Parentesco entre macho e fêmea e endogamia esperada do filho'], ['excel', 'Baixar tudo em Excel', 'Animais, viveiros, biometrias, sêmen, manejos e movimentações em um arquivo .xlsx'], ['pedigree', 'Arquivo de pedigree', 'Exportar ID, ID_PAI, ID_MAE'], ...(user.perfil === 'Administrador' ? [['usuarios', 'Pessoas e PINs', 'Quem pode entrar no sistema, com qual perfil, e acesso à planilha']] : []), ...(user.token ? [['meupin', 'Trocar meu PIN', 'Precisa de internet']] : []), ['pendencias', 'Sincronização e pendências', fila.length + ' a enviar · ' + recusados.length + ' recusado(s)' + (erroSync ? ' · último envio falhou' : '')], ['config', 'Configurações', 'Nome do sistema, servidor, usuário'], ['sair', 'Sair', 'Encerrar a sessão neste aparelho']];
-  $('main').innerHTML = `<h2>Mais</h2><div class="card" style="padding:4px 12px">${it.map(([k, t, s]) => `<div class="item" onclick="${k === 'excel' ? 'exportarExcel()' : `ir('${k}')`}"><div class="m"><b>${t}</b><div class="s">${s}</div></div><span>›</span></div>`).join('')}</div>
+  $('main').innerHTML = `<h2>Mais</h2>${cfg.url ? `<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px"><div><b>Minha conta</b><div class="mut" style="font-size:14px">${esc(user.nome)} · ${esc(user.perfil)}</div></div><button class="btn sec" style="width:auto;white-space:nowrap" onclick="ir('meupin')">🔑 Trocar meu PIN</button></div>` : ''}<div class="card" style="padding:4px 12px">${it.map(([k, t, s]) => `<div class="item" onclick="${k === 'excel' ? 'exportarExcel()' : `ir('${k}')`}"><div class="m"><b>${t}</b><div class="s">${s}</div></div><span>›</span></div>`).join('')}</div>
     <p class="mut">Usuário: <b>${esc(user.nome)}</b> (${esc(user.perfil)}) · <a class="lk" style="padding:12px 12px" onclick="ir('sair')">Sair</a></p>${user.perfil === 'Administrador' && situacaoBackup() ? `<p class="mut" style="${situacaoBackup().ruim ? 'color:var(--err)' : ''}">${esc(situacaoBackup().txt)}</p>` : ''}
     <p class="mut" style="text-align:center;font-size:13px;margin-top:18px">Linhagem · versão ${VERSAO}${cfg.url ? '' : ' · modo demonstração'}</p>`;
 }
@@ -1417,7 +1432,7 @@ async function telaUsuarios(acao) {
   $('main').innerHTML = `<h2>Pessoas e PINs</h2>
     <div class="card"><p class="mut" style="margin-top:0">Cada pessoa entra com o e-mail (ou o nome) e um PIN de 6 a 8 números. O PIN não fica legível em lugar nenhum: a planilha guarda só uma impressão digital dele (hash). Depois de 5 PINs errados, a pessoa fica bloqueada por 15 minutos.</p>
     <div class="grid2"><div><label>Nome</label><input id="uNome" placeholder="ex.: Tiago"></div><div><label>E-mail (Gmail)</label><input id="uEmail" type="email" autocapitalize="off" placeholder="nome@gmail.com"></div>
-    <div><label>PIN inicial</label><input id="uPin" inputmode="numeric" type="password" placeholder="6 a 8 números"></div>
+    <div><label id="uPinLbl">PIN provisório</label><input id="uPin" inputmode="numeric" type="password" placeholder="6 a 8 números"></div>
     <div><label>Acesso à planilha no Google Drive</label><select id="uPlan"><option value="">Não compartilhar</option><option value="ver">Pode ver a planilha</option><option value="editar">Pode editar a planilha (cuidado)</option></select></div>
     <div><label>Perfil</label><select id="uPerfil"><option>Técnico</option><option>Administrador</option><option>Consulta</option></select></div>
     <div><label>Situação</label><select id="uAtivo"><option value="1">Ativo</option><option value="0">Desativado</option></select></div></div>
@@ -1435,9 +1450,12 @@ async function telaUsuarios(acao) {
   } catch (e) { $('listaUs').innerHTML = `<div class="alert err">${esc(e.message)}</div>`; }
 }
 function desenharUs() {
-  $('listaUs').innerHTML = (listaUs || []).length ? `<table><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Situação</th></tr>${listaUs.map((u, i) => `<tr onclick="editarUs(${i})" style="cursor:pointer"><td>${esc(u.nome)}</td><td>${esc(u.email || '—')}</td><td>${esc(u.perfil)}</td><td>${u.ativo ? 'Ativo' : '<span class="tag bad">Desativado</span>'}</td></tr>`).join('')}</table><p class="mut">Toque numa pessoa para alterar.</p>` : '<p class="mut">Ninguém cadastrado ainda. Comece por você, como Administrador.</p>';
+  $('listaUs').innerHTML = (listaUs || []).length ? `<table>${listaUs.map((u, i) => `<tr><td onclick="editarUs(${i})" style="cursor:pointer;word-break:break-word"><b>${esc(u.nome)}</b><div class="mut" style="font-size:13px">${esc(u.perfil)} · ${esc(u.email || '—')}${u.ativo ? '' : ' · <span class="tag bad">Desativado</span>'}</div></td><td style="text-align:right"><button class="btn sec" style="width:auto;min-height:44px;padding:6px 10px;white-space:nowrap" onclick="editarUs(${i},true)">🔑 Trocar PIN</button></td></tr>`).join('')}</table><p class="mut">Toque no nome para alterar perfil ou situação, ou em <b>Trocar PIN</b> para dar um PIN provisório novo (por exemplo, quando a pessoa esqueceu). Ela cria o PIN dela no próximo acesso.</p>` : '<p class="mut">Ninguém cadastrado ainda. Comece por você, como Administrador.</p>';
 }
-function editarUs(i) { const u = listaUs[i]; $('uNome').value = u.nome; $('uEmail').value = u.email || ''; $('uPerfil').value = u.perfil; $('uAtivo').value = u.ativo ? 1 : 0; $('uConv').checked = false; $('uPin').focus(); toast('Editando ' + u.nome + '. Para reenviar o e-mail de acesso, marque a opção e salve.'); }
+function editarUs(i, pin) { const u = listaUs[i]; $('uNome').value = u.nome; $('uEmail').value = u.email || ''; $('uPerfil').value = u.perfil; $('uAtivo').value = u.ativo ? 1 : 0; $('uConv').checked = false; $('uPin').value = '';
+  $('uPinLbl').textContent = pin ? 'Novo PIN provisório para ' + u.nome + ' (6 a 8 números)' : 'Novo PIN provisório (deixe vazio para manter o atual)';
+  $('uNome').scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => (pin ? $('uPin') : $('uPerfil')).focus(), 300);
+  toast(pin ? 'Digite o PIN provisório novo de ' + u.nome + ' e toque em Salvar pessoa. Depois passe o PIN à pessoa por WhatsApp.' : 'Editando ' + u.nome + '. Para reenviar o e-mail de acesso, marque a opção e salve.'); }
 async function salvarUs() {
   try {
     const d = { nome: v('uNome'), email: v('uEmail'), pin: v('uPin'), perfil: v('uPerfil'), ativo: v('uAtivo') === '1', acessoPlanilha: v('uPlan'), convite: $('uConv').checked };
@@ -1514,7 +1532,7 @@ function mudarSug(id, st) { try { lancar([ev('sugestao_status', { id, status: st
 (function () {
   try {
     const q = new URLSearchParams(location.search);
-    if (q.get('s')) { if (!cfg.url) window.__eraDemo = true; cfg.url = q.get('s'); cfg.chave = q.get('k') || cfg.chave; LS.set('cfg', cfg); history.replaceState(null, '', location.pathname); }
+    if (q.get('s')) { if (!cfg.url) window.__eraDemo = true; cfg.url = q.get('s'); cfg.chave = q.get('k') || cfg.chave; cfg.demo = false; LS.set('cfg', cfg); history.replaceState(null, '', location.pathname); }
   } catch (e) {}
 })();
 // Uma janela só: duas janelas abertas (app instalado + navegador) poderiam sobrescrever a fila uma da outra
