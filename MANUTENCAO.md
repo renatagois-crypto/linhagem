@@ -15,9 +15,10 @@
    - `python3 gerar_planilhas.py` (cria as planilhas usadas pelos testes);
    - `node mockserver.js &` e `python3 rodadas.py` (regras, importação, servidor);
    - reinicie o `mockserver.js` e rode `python3 campo.py` (simula o teste de campo: técnico sem sinal, fecha e reabre, reconecta, outro aparelho confere);
+   - reinicie o `mockserver.js` e rode `python3 entrada_site.py` (entrar pelo site só com e-mail e PIN, sem o link do convite);
    - `python3 offline.py`, `python3 usabilidade_fluxos.py` e `python3 usabilidade_telas.py`;
    - numa pasta vazia: `python3 testes/bateria_lancamentos/gerar.py` e `python3 testes/bateria_lancamentos/bateria.py`.
-   Todos precisam passar. A cada publicação, mude a `VERSAO` no `index.html` e o nome do cache no `sw.js` (ex.: `linhagem-v147`).
+   Todos precisam passar. A cada publicação, mude a `VERSAO` no `index.html` e o nome do cache no `sw.js` (ex.: versão 1.5.0 → `linhagem-v150`).
 4. Publique o app: envie para o GitHub (o GitHub Pages atualiza em cerca de 1 minuto).
 5. Se `regras.js` ou `servidor.js` mudaram: no editor do Apps Script, cole o novo `Code.gs` (mantendo o `PLANILHA_ID` e a chave), salve e vá em **Implantar → Gerenciar implantações → Editar → Nova versão → Implantar**. O endereço do servidor não muda.
 
